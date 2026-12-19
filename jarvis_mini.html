@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JARVIS MINI</title>
+<style>
+:root{--cyan:#4de8ff;--blue:#168cff;--bg:#050b16;--panel:#0b1a2b}
+*{box-sizing:border-box} body{margin:0;background:radial-gradient(circle at 50% 35%,#102c49,#050b16 65%);color:#eafaff;font-family:Arial,sans-serif;min-height:100vh;display:grid;place-items:center;padding:18px}
+main{width:min(760px,100%);border:1px solid #1b7895;border-radius:22px;padding:22px;background:#061321eF;box-shadow:0 0 35px #087fa455}
+header{text-align:center} .orb{width:116px;height:116px;margin:18px auto;border-radius:50%;border:3px solid var(--cyan);box-shadow:0 0 18px var(--cyan),inset 0 0 22px #168cff88;display:grid;place-items:center;font-size:35px;color:var(--cyan);animation:pulse 3s infinite}
+@keyframes pulse{50%{box-shadow:0 0 32px var(--cyan),inset 0 0 30px #168cff}}
+h1{letter-spacing:5px;color:var(--cyan);margin:8px 0} .sub{color:#9cc5d6;font-size:13px}
+.status{padding:12px;border:1px solid #1a5871;border-radius:12px;text-align:center;margin:18px 0;color:var(--cyan)}
+.controls{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+button{background:#0b3450;color:#eafaff;border:1px solid var(--cyan);border-radius:10px;padding:12px 16px;font-weight:bold}
+button:active{background:#12618a}.log{margin-top:18px;background:#030b13;border-radius:12px;padding:14px;min-height:110px;line-height:1.5;color:#bdeeff;white-space:pre-wrap}
+.small{font-size:12px;color:#89a9b9;line-height:1.5;margin-top:14px}
+input{width:100%;padding:12px;border-radius:10px;background:#06101c;color:white;border:1px solid #28617a;margin:8px 0}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="sub">PERSONAL VOICE ASSISTANT • LOCAL DASHBOARD</div>
+<div class="orb">✧</div>
+<h1>JARVIS MINI</h1>
+<div class="sub" id="clock">--:--:--</div>
+</header>
+<div class="status" id="status">Standby. Tap Start Listening, then say “Hey Jarvis”.</div>
+<div class="controls">
+<button id="start">Start Listening</button>
+<button id="stop">Stop</button>
+<button id="test">Test Voice</button>
+<button id="image">Create an Image</button>
+</div>
+<div class="log" id="log">System ready.\nTry: “Hey Jarvis, what time is it?” or “Hey Jarvis, help me study fractions.”</div>
+<div class="small">
+<strong>How it works:</strong> This browser page listens while it stays open and the screen remains awake. It is not a true always-on background wake-word app. Speech recognition may require internet and Chrome permission. Image creation opens ChatGPT; ask it to generate your picture there.
+</div>
+</main>
+<script>
+const statusEl=document.getElementById('status'), logEl=document.getElementById('log');
+let recognition=null, listening=false, waitingForCommand=false, restart=false;
+function log(s){logEl.textContent=s}
+function say(text){
+  if(!('speechSynthesis' in window)){statusEl.textContent='Speech output is not supported in this browser.';return}
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text); u.lang='en-US'; u.rate=0.96; u.pitch=1.08;
+  const voices=speechSynthesis.getVoices();
+  const female=voices.find(v=>/female|zira|samantha|aria| Jenny|Google US English/i.test(v.name));
+  if(female)u.voice=female;
+  speechSynthesis.speak(u); log('JARVIS: '+text);
+}
+function answer(command){
+  const c=command.toLowerCase().trim();
+  if(!c)return;
+  if(c.includes('time')){say('The time is '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}));return}
+  if(c.includes('date')||c.includes('day')){say('Today is '+new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}));return}
+  if(c.includes('hello')||c.includes('hi jarvis')){say('Hello. JARVIS Mini is online. How can I help?');return}
+  if(c.includes('study')||c.includes('homework')){say('I am ready to help with your studies. Open ChatGPT and tell it the topic you are learning.');window.open('https://chatgpt.com/','_blank');return}
+  if(c.includes('image')||c.includes('picture')||c.includes('draw')||c.includes('generate')){say('Opening ChatGPT so you can create your image.');window.open('https://chatgpt.com/','_blank');return}
+  if(c.includes('stop listening')){stopListening();say('Voice listening stopped.');return}
+  say('I heard: '+command+'. For full AI answers, open ChatGPT and ask me there.');
+  window.open('https://chatgpt.com/','_blank');
+}
+function startListening(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){statusEl.textContent='Speech recognition is unavailable. Try Google Chrome on Android.';say('Speech recognition is unavailable in this browser.');return}
+ if(listening)return;
+ recognition=new SR(); recognition.lang='en-US'; recognition.continuous=true; recognition.interimResults=false;
+ recognition.onstart=()=>{listening=true;statusEl.textContent='Listening for “Hey Jarvis”…';};
+ recognition.onerror=(e)=>{statusEl.textContent='Microphone issue: '+e.error+'. Check Chrome microphone permission.';};
+ recognition.onend=()=>{listening=false;if(restart){setTimeout(startListening,700)}else statusEl.textContent='Standby.';};
+ recognition.onresult=(event)=>{
+  for(let i=event.resultIndex;i<event.results.length;i++){
+   if(!event.results[i].isFinal)continue;
+   const heard=event.results[i][0].transcript.trim(); const lower=heard.toLowerCase();
+   log('Heard: '+heard);
+   if(!waitingForCommand && (lower.includes('hey jarvis')||lower.includes('hi jarvis'))){
+    const after=heard.replace(/.*?(hey|hi)\s+jarvis[, ]*/i,'').trim();
+    if(after){waitingForCommand=false;answer(after)}
+    else {waitingForCommand=true;statusEl.textContent='Wake word detected. Listening for your command…';say('Yes? I am listening.')}
+   } else if(waitingForCommand){waitingForCommand=false;answer(heard)}
+  }
+ };
+ restart=true; recognition.start();
+}
+function stopListening(){restart=false;waitingForCommand=false;if(recognition){try{recognition.stop()}catch(e){}}listening=false;statusEl.textContent='Listening stopped.'}
+document.getElementById('start').onclick=()=>{restart=true;startListening()};
+document.getElementById('stop').onclick=stopListening;
+document.getElementById('test').onclick=()=>say('Hello. I am JARVIS Mini. My voice system is working.');
+document.getElementById('image').onclick=()=>{window.open('https://chatgpt.com/','_blank');say('ChatGPT is opening for image creation.')};
+function tick(){document.getElementById('clock').textContent=new Date().toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric'})+' • '+new Date().toLocaleTimeString()}
+tick();setInterval(tick,1000);
+</script>
+</body></html>
